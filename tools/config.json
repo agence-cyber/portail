@@ -108,7 +108,7 @@
      "platforms": "Airbnb",
      "since": "2026-11-15",
      "lodgify_property_id": 875654,
-     "market": null,
+     "market": "data/pricelabs-rivoli.json",
      "adr": {
       "30": 499,
       "365": 525

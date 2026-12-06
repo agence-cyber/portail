@@ -1,1 +1,1 @@
-{"updated": "2026-12-06", "adr": {"30": 499, "365": 525}}
+{"updated": "2026-12-06", "adr": {"30": 499, "365": 525}, "market": [{"l": "30 derniers jours", "v": 37, "m": 71}, {"l": "90 derniers jours", "v": 63, "m": 77}, {"l": "30 prochains jours", "v": 65, "m": 50}, {"l": "90 prochains jours", "v": 30, "m": 30}]}
