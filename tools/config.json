@@ -94,6 +94,30 @@
      ]
     }
    ]
+  },
+  {
+   "slug": "cros",
+   "greeting": "Olivier",
+   "output": "cros/index.html",
+   "properties": [
+    {
+     "id": "rivoli",
+     "name": "Élégance et style",
+     "short": "Rivoli",
+     "address": "15 rue des Halles, Paris 1er · Châtelet",
+     "platforms": "Airbnb",
+     "since": "2026-11-15",
+     "lodgify_property_id": 875654,
+     "market": null,
+     "adr": {
+      "30": 499,
+      "365": 525
+     },
+     "payouts": false,
+     "pricelabs": "875654___942865",
+     "tripcom_names": []
+    }
+   ]
   }
  ]
 }

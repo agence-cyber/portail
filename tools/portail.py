@@ -29,7 +29,12 @@ def env(name):
 
 # ---------- fichiers chiffrés (données propriétaires, dépôt public) ----------
 def owner_pin(o):
-    return os.environ.get('AURORA_PIN_'+o['slug'].upper()) or env('AURORA_PIN')
+    # Chaque propriétaire a son propre code. Seul le premier (racine) utilise AURORA_PIN :
+    # jamais de repli sur le code d'un autre propriétaire.
+    v=os.environ.get('AURORA_PIN_'+o['slug'].upper())
+    if v: return v
+    if o.get('output','index.html')=='index.html': return env('AURORA_PIN')
+    return None
 def _k(pin):
     # clé dérivée du code d'accès du propriétaire (même niveau de protection que la page publiée)
     return hashlib.pbkdf2_hmac('sha256',pin.encode(),b'aurora-portail-data-v1',300000,dklen=32)
@@ -92,7 +97,7 @@ def lodgify_rows(allb,pid_lodgify):
         try: code=json.loads(x.get('source_text') or '{}').get('confirmationCode')
         except Exception: pass
         rows.append({"checkin":x['arrival'],"checkout":x['departure'],"status":x['status'],
-            "guest":(x.get('guest') or {}).get('name') or "Voyageur","platform":SRC.get(x.get('source'),x.get('source') or "Direct"),
+            "guest":(lambda g:"Voyageur "+SRC.get(x.get('source'),'') if (not g or g.startswith('N/A')) else g)((x.get('guest') or {}).get('name') or '').strip(),"platform":SRC.get(x.get('source'),x.get('source') or "Direct"),
             "stay":(x.get('subtotals') or {}).get('stay'),"total":x.get('total_amount'),
             "guests":(x['rooms'][0].get('people') if x.get('rooms') else None),"code":code,"booked_at":x.get('created_at')})
     rows.sort(key=lambda r:r['checkin']); return rows
@@ -172,6 +177,8 @@ def build_cmd():
     tpl=open(os.path.join(ROOT,'tools','template.html')).read()
     for o in CFG['owners']:
         pin=owner_pin(o)
+        if not pin:
+            print("ATTENTION :",o['slug'],"ignoré, variable AURORA_PIN_"+o['slug'].upper(),"absente (page non générée)"); continue
         props=[build_property(p,lodgify_rows(allb,p['lodgify_property_id']),pin) for p in o['properties']]
         data={"owner":o['greeting'],"updated":datetime.date.today().isoformat(),"properties":props}
         salt=os.urandom(16); iv=os.urandom(12); ITER=250000
