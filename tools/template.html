@@ -83,8 +83,14 @@ h3{font-family:var(--serif);font-weight:400;font-size:22px;color:var(--bronze);m
 .chart{padding:18px 16px 10px;margin-top:14px}
 .chart svg{width:100%;height:auto;display:block}
 .chart .ttl{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px}
+/* forecast */
+.fcrow{display:grid;grid-template-columns:1.6fr .7fr .7fr 1.2fr;align-items:baseline;padding:11px 0;border-top:1px solid var(--carte2);font-size:14px}
+.fcrow span:not(:first-child),.fcrow b{text-align:right}
+.fcrow b{font-family:'Cormorant Garamond',serif;font-weight:500;font-size:20px;color:var(--beige)}
+.fcrow em{font-style:normal;font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--bronze);margin-left:4px}
+.fch{border-top:none;font-size:10px;letter-spacing:.16em;text-transform:uppercase;color:var(--bronze);padding:4px 0 8px}
 /* market */
-.mk{margin-top:14px;padding:16px}
+.mk,.fc{margin-top:14px;padding:16px}
 .mk .row{display:grid;grid-template-columns:1fr auto auto;gap:14px;align-items:center;padding:10px 0;border-bottom:1px solid var(--sable);font-size:13px}
 .mk .row:last-child{border:0}
 .mk .row b{font-family:var(--serif);font-weight:400;font-size:22px;color:var(--beige)}
@@ -240,6 +246,7 @@ h3{font-family:var(--serif);font-weight:400;font-size:22px;color:var(--bronze);m
   <div class="perrow"><div class="nav"><button id="pprev" aria-label="Précédent"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M15 6l-6 6 6 6"/></svg></button></div><div class="perlbl" id="perlbl"></div><div class="nav"><button id="pnext" aria-label="Suivant"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M9 6l6 6-6 6"/></svg></button></div></div>
   <div class="kpis" id="kpis"></div>
   <div class="card chart" id="chart"></div>
+  <div class="card fc" id="fc"></div>
   <div class="card mk" id="mk"></div>
   <div class="foot">Données issues des réservations Airbnb, Booking.com et Trip.com, mises à jour par Aurora Conciergerie.<br><span id="upd"></span></div>
 </section>
@@ -356,15 +363,18 @@ function kpiFor(p,from,to){
   if(p.since&&from<p.since)from=p.since; if(to<from)to=from;
   const t=s2d(TODAY), f=s2d(from), e=s2d(to);
   const eff=d2s(new Date(Math.min(e, t.getTime()+MS))); // occupancy counted up to today inclusive for past, else full range
-  const upto = e> t ? eff : to;
+  let upto = e> t ? eff : to;
+  if(from>TODAY) upto=to; // période entièrement à venir : occupation réservée sur toute la période
   const days=Math.max(0,nights(from,upto));
   const booked=[...bookedDays(p,from,upto)].length;
   const st=staysIn(p,from,to);
   const payout=st.reduce((a,s)=>a+(s.owner_payout||0),0);
   const gs=st.filter(s=>s.host_gross!=null); const gross=gs.reduce((a,s)=>a+s.host_gross,0); const gn=gs.reduce((a,s)=>a+s.nights,0);
   const n=st.reduce((a,s)=>a+s.nights,0);
-  const future=[...bookedDays(p,upto,to)].length;
-  return {days,booked,occ:days?booked/days:0,payout,gross,stays:st.length,n,adr:gn?gross/gn:0,avgLen:st.length?n/st.length:0,future,allDays:nights(from,to)};
+  const future=from>TODAY?booked:[...bookedDays(p,upto,to)].length;
+  const up=p.ical.filter(e=>e.end>TODAY&&e.end>=from&&e.end<to);
+  const resv=up.reduce((a,e)=>a+(e.stay||0),0);
+  return {resv,resvN:up.length,days,booked,occ:days?booked/days:0,payout,gross,stays:st.length,n,adr:gn?gross/gn:0,avgLen:st.length?n/st.length:0,future,allDays:nights(from,to)};
 }
 
 /* ---------- navigation ---------- */
@@ -402,19 +412,20 @@ function renderKpi(){
   document.querySelectorAll('#seg button').forEach(b=>b.classList.toggle('on',b.dataset.g===G));
   const pr=period(G,OFF); const k=kpiFor(p,pr.from,pr.to);
   document.getElementById('perlbl').innerHTML=pr.label+'<small>'+pr.sub+'</small>';
-  document.getElementById('pnext').disabled=G==='all'||OFF>=1; document.getElementById('pprev').disabled=G==='all';
+  document.getElementById('pnext').disabled=G==='all'||OFF>=({week:12,month:12,year:1}[G]||0); document.getElementById('pprev').disabled=G==='all';
   const isFuture=pr.from>TODAY;
   const occLbl = pr.to>TODAY && !isFuture ? 'à ce jour' : (isFuture?'réservé à ce jour':'sur la période');
   let adrV=k.adr, adrC='Tarif PriceLabs · séjours de la période';
   if(!adrV&&p.adr){const w=(G==='week'||G==='month')?30:365;adrV=p.adr[w];adrC='Tarif moyen constaté · '+(w===30?'30 derniers jours':'12 derniers mois');}
   const sinceNote=(p.since&&pr.from<p.since)?' · depuis le '+fdate(p.since):'';
   document.getElementById('kpis').innerHTML=`
-  <div class="card kpi wide"><p class="ey">${noPay(p)?'Loyers bruts':'Versement propriétaire'}</p><div class="v">${noPay(p)?eur(k.gross):eur(k.payout)}</div><div class="c">${k.stays} séjour${k.stays>1?'s':''} terminé${k.stays>1?'s':''} · ${k.n} nuit${k.n>1?'s':''}${k.future?' · '+k.future+' nuit'+(k.future>1?'s':'')+' encore à venir':''}</div></div>
+  <div class="card kpi wide"><p class="ey">${noPay(p)?'Loyers bruts':'Versement propriétaire'}</p><div class="v">${noPay(p)?eur(k.gross):eur(k.payout)}</div><div class="c">${k.stays} séjour${k.stays>1?'s':''} terminé${k.stays>1?'s':''} · ${k.n} nuit${k.n>1?'s':''}${k.future?' · '+k.future+' nuit'+(k.future>1?'s':'')+' encore à venir':''}</div>${k.resv?`<div class="c" style="margin-top:8px;color:var(--beige)">+ ${eur(k.resv)} de loyers déjà réservés (${k.resvN} séjour${k.resvN>1?'s':''} à venir)</div>`:''}</div>
   <div class="card kpi"><p class="ey">Taux d'occupation</p><div class="v">${Math.round(k.occ*100)}<sup>%</sup></div><div class="c">${k.booked} nuit${k.booked>1?'s':''} sur ${k.days} · ${occLbl}${sinceNote}</div></div>
   <div class="card kpi"><p class="ey">Prix brut moyen par nuit</p><div class="v">${adrV?eur(adrV):'–'}</div><div class="c">${adrC}</div></div>
   <div class="card kpi"><p class="ey">Durée moyenne</p><div class="v">${k.avgLen?k.avgLen.toFixed(1).replace('.',','):'–'}</div><div class="c">nuits par séjour</div></div>
   <div class="card kpi"><p class="ey">Séjours</p><div class="v">${k.stays}</div><div class="c">terminés sur la période</div></div>${(()=>{const c=capInfo(p);return c?`<div class="card kpi wide" style="background:var(--carte);border-color:var(--sable)"><p class="ey">Quota de ${c.cap} nuits · ${c.y}</p><div class="v" style="font-size:40px">${c.used}<span style="font-size:22px;opacity:.6"> / ${c.cap}</span></div><div class="c">${c.left} nuit${c.left>1?'s':''} encore disponible${c.left>1?'s':''} cette année · réservations à venir comprises</div><div style="height:6px;border-radius:3px;background:var(--brume);margin-top:10px;overflow:hidden"><div style="height:100%;width:${Math.min(100,c.used/c.cap*100)}%;background:var(--beige)"></div></div></div>`:''})()}${shareCard(p,pr.from,pr.to)}`;
   renderChart(p,pr);
+  renderForecast(p);
   renderMarket(p);
   document.getElementById('upd').textContent='Mis à jour le '+fdateY(DATA.updated);
 }
@@ -432,6 +443,19 @@ function renderChart(p,pr){
     if(x.m.getUTCMonth()===0||i===0)s+=`<text x="${i*bw+bw/2}" y="${H+30}" text-anchor="middle" fill="#9B9292" font-size="10">${x.m.getUTCFullYear()}</text>`;});
   s+='</svg>';
   document.getElementById('chart').innerHTML=`<div class="ttl"><p class="ey">${noPay(p)?'Loyers bruts par mois':'Versements par mois'}</p><span class="cap">12 derniers mois</span></div>${s}`;
+}
+function renderForecast(p){
+  const el=document.getElementById('fc'); const t=s2d(TODAY); const rows=[]; let tot=0;
+  for(let i=0;i<6;i++){const m=new Date(Date.UTC(t.getUTCFullYear(),t.getUTCMonth()+i,1));const f=d2s(m),to=d2s(new Date(Date.UTC(m.getUTCFullYear(),m.getUTCMonth()+1,1)));
+    const nb=[...bookedDays(p,f,to)].length, dm=nights(f,to);
+    const done=i===0?staysIn(p,f,to).reduce((a,s)=>a+(s.host_gross||0),0):0;
+    const up=p.ical.filter(e=>e.end>TODAY&&e.end>=f&&e.end<to).reduce((a,e)=>a+(e.stay||0),0);
+    const v=done+up; tot+=up; rows.push({m,nb,dm,v,cur:i===0});}
+  if(!rows.some(r=>r.nb||r.v)){el.style.display='none';return} el.style.display='';
+  el.innerHTML=`<p class="ey" style="margin-bottom:6px">À venir · réservations confirmées</p><p class="cap" style="margin-bottom:12px">${eur(tot)} de loyers bruts déjà réservés sur les six prochains mois</p>
+  <div class="fcrow fch"><span>Mois</span><span>Nuits</span><span>Occ.</span><span>Loyers bruts</span></div>`+
+  rows.map(r=>`<div class="fcrow"><span>${MOIS[r.m.getUTCMonth()].replace(/^./,c=>c.toUpperCase())}${r.m.getUTCMonth()===0||r.cur?' '+r.m.getUTCFullYear():''}${r.cur?' <em>en cours</em>':''}</span><span>${r.nb}</span><span>${Math.round(r.nb/r.dm*100)} %</span><b>${r.v?eur(r.v):'–'}</b></div>`).join('')+
+  `<p class="cap" style="margin-top:12px;font-size:11px">Réservations confirmées à ce jour, mises à jour chaque matin : une nouvelle réservation s'ajoute, une annulation se retire. Loyers bruts avant frais de plateforme et commission, comptés au mois du départ du voyageur.</p>`;
 }
 function renderMarket(p){
   const m=p.market; if(!m){document.getElementById('mk').style.display='none';return}
